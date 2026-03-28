@@ -1,0 +1,9 @@
+{
+  "id": "song_001",
+  "name": "Stay With Me",
+  "artist": "Sam Smith",
+  "bpm": 84,
+  "audio": "audio.mp3",
+  "cover": "cover.jpg",
+  "offset": 0.0
+}
