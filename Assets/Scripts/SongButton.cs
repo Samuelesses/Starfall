@@ -32,36 +32,75 @@ public class SongButton : MonoBehaviour
     private RawImage coverRawImage;
     private RawImage borderRawImage;
     private Image coverImage;
+    private bool isLoading;
+    private bool hasLoadedSong;
+    private bool hasPreparedData;
+    private string songFolderPath;
 
     void Awake()
     {
         button = GetComponent<Button>();
         CacheTaggedUiReferences();
-        button.interactable = false;
+        button.interactable = true;
         button.onClick.RemoveListener(OnClick);
         button.onClick.AddListener(OnClick);
 
-        StartCoroutine(LoadSongContent());
+        PrepareVisualData();
     }
 
-    private IEnumerator LoadSongContent()
+    private void PrepareVisualData()
     {
-        if (!TryGetSongFolder(out string songFolder))
+        if (hasPreparedData)
         {
-            yield break;
+            return;
         }
 
-        if (!TryLoadSongData(songFolder, out songData))
+        if (!TryGetSongFolder(out songFolderPath))
         {
-            yield break;
+            return;
+        }
+
+        if (!TryLoadSongData(songFolderPath, out songData))
+        {
+            return;
         }
 
         ApplyMetadata();
-        yield return LoadAudio(songFolder, songData.audio);
-        LoadCover(songFolder, songData.cover);
+        LoadCover(songFolderPath, songData.cover);
+        hasPreparedData = true;
+    }
 
-        lengthSeconds = clip != null ? Mathf.Max(0f, clip.length - 5f) : 0f;
-        button.interactable = clip != null;
+    private IEnumerator LoadAudioAndSelect()
+    {
+        isLoading = true;
+        button.interactable = false;
+
+        if (!hasPreparedData)
+        {
+            PrepareVisualData();
+        }
+
+        if (!hasPreparedData)
+        {
+            isLoading = false;
+            button.interactable = true;
+            yield break;
+        }
+
+        if (!hasLoadedSong)
+        {
+            yield return LoadAudio(songFolderPath, songData.audio);
+            lengthSeconds = clip != null ? Mathf.Max(0f, clip.length - 5f) : 0f;
+            hasLoadedSong = clip != null;
+        }
+
+        isLoading = false;
+        button.interactable = true;
+
+        if (hasLoadedSong)
+        {
+            SongLoadManager.Instance.SelectSong(songData.name, songData.bpm, clip, lengthSeconds);
+        }
     }
 
     private void CacheTaggedUiReferences()
@@ -289,12 +328,26 @@ public class SongButton : MonoBehaviour
 
     public void OnClick()
     {
-        if (songData == null)
+        if (isLoading)
         {
-            Debug.LogError($"Cannot select song '{songId}' because its data was not loaded.", this);
             return;
         }
 
-        SongLoadManager.Instance.SelectSong(songData.name, songData.bpm, clip, lengthSeconds);
+        if (hasLoadedSong && songData != null && clip != null)
+        {
+            SongLoadManager.Instance.SelectSong(songData.name, songData.bpm, clip, lengthSeconds);
+            return;
+        }
+
+        StartCoroutine(LoadAudioAndSelect());
+    }
+
+    private void OnDisable()
+    {
+        isLoading = false;
+        if (button != null)
+        {
+            button.interactable = true;
+        }
     }
 }
